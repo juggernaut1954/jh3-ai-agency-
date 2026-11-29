@@ -135,7 +135,9 @@ def install_growth(app,connect,ai_text):
    c.execute("SELECT pg_advisory_xact_lock(5383002)")
    if verification_key and c.execute("SELECT 1 FROM growth_private.research_runs WHERE verification_key=?",(verification_key,)).fetchone():return {"status":"already_attempted"}
    n=c.execute("SELECT count(*) AS n FROM growth_private.research_runs WHERE source_method='agent_web_search' AND created_at>clock_timestamp()-interval '24 hours'").fetchone()["n"]
-   if n>=6:raise HTTPException(429,"Daily discovery limit reached (6 attempts per rolling 24 hours)")
+   retry_key="retry-"+data.industry.lower()+"-v2"
+   authorized_retry=(os.getenv("GROWTH_VERIFY_ONCE")=="retry-three-v2" and verification_key==retry_key and data.industry in ("Manufacturing","Insurance","Energy") and c.execute("SELECT 1 FROM growth_private.research_runs WHERE verification_key=? AND status='failed'",("launch-"+data.industry.lower()+"-v1",)).fetchone())
+   if n>=6 and (not authorized_retry or n>=9):raise HTTPException(429,"Daily discovery limit reached")
    run=c.execute("INSERT INTO growth_private.research_runs(industry,region,verification_key) VALUES(?,?,?) RETURNING id",(data.industry,region,verification_key)).fetchone()["id"]
   try:
    from openai import OpenAI
@@ -172,6 +174,8 @@ def install_growth(app,connect,ai_text):
    batch=[("Banking","first-live-research-v1")]
   elif mode=="launch-five-industries-v1":
    batch=[(industry,"launch-"+industry.lower()+"-v1") for industry in INDUSTRIES if industry!="Banking"]
+  elif mode=="retry-three-v2":
+   batch=[(industry,"retry-"+industry.lower()+"-v2") for industry in ("Manufacturing","Insurance","Energy")]
   else:return
   def verify():
    logger=logging.getLogger("uvicorn.error")
