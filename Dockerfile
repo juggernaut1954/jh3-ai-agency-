@@ -6,8 +6,8 @@ WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY app.py security.py index.html discovery.py research.py growth.py test_growth.py ./
-RUN python -m unittest -v test_growth
+COPY app.py security.py index.html discovery.py research.py growth.py test_growth.py test_growth_workflow.py ./
+RUN python -m unittest -v test_growth test_growth_workflow
 
 RUN mkdir -p /data
 
