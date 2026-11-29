@@ -478,5 +478,7 @@ def system_status():
 def home():return (ROOT/'index.html').read_text()
 
 # Secure browser sessions, request validation and response headers.
+from growth import install_growth
+install_growth(app,connect,ai_text)
 from security import install_security
 install_security(app)
