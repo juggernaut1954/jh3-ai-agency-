@@ -1,6 +1,6 @@
 import unittest
 import json
-from growth import research_results, Prospect, validate, note_for, INDUSTRIES
+from growth import research_results, Prospect, validate, note_for, INDUSTRIES, outreach_priority
 from fastapi import HTTPException
 
 class GrowthTests(unittest.TestCase):
@@ -39,5 +39,24 @@ class GrowthTests(unittest.TestCase):
  def test_followup_industry_link(self):
   for industry in INDUSTRIES:
    self.assertIn("/industries/"+industry.lower(),note_for({"person":"Test Person","industry":industry},"followup"))
+
+ def test_queue_never_contacts_optout_or_declined(self):
+  for status in ("do_not_contact","declined","trial_referred"):
+   self.assertIsNone(outreach_priority({"id":"p1","status":status},[]))
+ def test_queue_prioritizes_approval(self):
+  p={"id":"p1","status":"qualified"}
+  self.assertEqual(outreach_priority(p,[])["action"],"prepare_invitation")
+  d={"id":"d1","prospect_id":"p1","kind":"invitation","status":"pending"}
+  self.assertEqual(outreach_priority(p,[d])["action"],"review_draft")
+  d["status"]="approved"
+  self.assertEqual(outreach_priority(p,[d]),{"action":"ready_manual_send","draft_id":"d1"})
+ def test_queue_no_second_followup(self):
+  p={"id":"p1","status":"connected"}
+  d={"id":"d1","prospect_id":"p1","kind":"followup","status":"sent_manual"}
+  self.assertEqual(outreach_priority(p,[d])["action"],"await_response")
+ def test_queue_ignores_cancelled_drafts(self):
+  p={"id":"p1","status":"qualified"}
+  d={"id":"d1","prospect_id":"p1","kind":"invitation","status":"cancelled"}
+  self.assertEqual(outreach_priority(p,[d])["action"],"prepare_invitation")
 
 if __name__=="__main__":unittest.main()
