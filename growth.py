@@ -113,7 +113,7 @@ def install_growth(app,connect,ai_text):
   if not os.getenv("OPENAI_API_KEY"):raise HTTPException(503,"Existing OpenAI API key not configured")
   with db() as c:
    c.execute("SELECT pg_advisory_xact_lock(5383002)")
-   n=c.execute("SELECT count(*) AS n FROM growth_private.research_runs WHERE created_at>clock_timestamp()-interval '24 hours'").fetchone()["n"]
+   n=c.execute("SELECT count(*) AS n FROM growth_private.research_runs WHERE source_method='agent_web_search' AND created_at>clock_timestamp()-interval '24 hours'").fetchone()["n"]
    if n>=6:raise HTTPException(429,"Daily discovery limit reached (6 attempts per rolling 24 hours)")
    run=c.execute("INSERT INTO growth_private.research_runs(industry,region) VALUES(?,?) RETURNING id",(data.industry,region)).fetchone()["id"]
   try:
@@ -139,7 +139,7 @@ def install_growth(app,connect,ai_text):
    raise HTTPException(502,"Research failed or returned no usable source evidence; no prospects staged. Attempt counted against daily cap.")
  @app.get("/api/growth/research")
  def research_history():
-  with db() as c:return [dict(r) for r in c.execute("SELECT id,industry,region,created_at,status,results,error_code FROM growth_private.research_runs ORDER BY created_at DESC LIMIT 15")]
+  with db() as c:return [dict(r) for r in c.execute("SELECT id,industry,region,created_at,status,source_method,results,error_code FROM growth_private.research_runs ORDER BY created_at DESC LIMIT 15")]
  @app.get("/growth",response_class=HTMLResponse)
  def growth_home():return PAGE
  @app.get("/api/growth/prospects")
@@ -219,7 +219,7 @@ function node(tag,text){const e=document.createElement(tag);e.textContent=text;r
 function button(parent,label,fn){const b=node('button',label);b.onclick=async()=>{b.disabled=true;try{await fn();await refresh()}catch(e){report(e.message)}finally{b.disabled=false}};parent.append(b)}
 function link(parent,label,url){const a=node('a',label);a.href=url;a.target='_blank';a.rel='noopener noreferrer';parent.append(a)}
 async function change(path,status,reason){if(reason===undefined)reason=prompt('Record evidence / reason (at least 10 characters)');if(!reason||reason.trim().length<10)return;await request(path,{status,reason});report('Recorded: '+status)}
-async function loadResearch(){const runs=await request('/api/growth/research');const root=$('research-results');root.replaceChildren();for(const run of runs){const a=node('article','');a.append(node('h3',run.industry+' · '+run.region+' · '+run.status),node('small',run.created_at));if(run.status==='failed')a.append(node('p','Search failed: '+run.error_code));for(const p of run.results||[]){const card=node('article','');card.append(node('h3',p.person+' · '+p.company),node('p',p.title),node('p',p.evidence));link(card,'Review original source',p.source_url);button(card,'Prepare staging form',async()=>{const f=$('add');for(const k of ['company','person','title','region','source_url','evidence'])f.elements[k].value=p[k];f.elements.industry.value=run.industry;f.elements.profile.value='';f.scrollIntoView();report('Verify the original source and add a manually verified LinkedIn profile before staging.')});a.append(card)}root.append(a)}}
+async function loadResearch(){const runs=await request('/api/growth/research');const root=$('research-results');root.replaceChildren();for(const run of runs){const a=node('article','');a.append(node('h3',run.industry+' · '+run.region+' · '+run.status+' · '+(run.source_method==='curated_public_sources'?'Curated public research':'Automated web research')),node('small',run.created_at));if(run.status==='failed')a.append(node('p','Search failed: '+run.error_code));for(const p of run.results||[]){const card=node('article','');card.append(node('h3',p.person+' · '+p.company),node('p',p.title),node('p',p.evidence));link(card,'Review original source',p.source_url);button(card,'Prepare staging form',async()=>{const f=$('add');for(const k of ['company','person','title','region','source_url','evidence'])f.elements[k].value=p[k];f.elements.industry.value=run.industry;f.elements.profile.value='';f.scrollIntoView();report('Verify the original source and add a manually verified LinkedIn profile before staging.')});a.append(card)}root.append(a)}}
 $('research').onsubmit=async e=>{e.preventDefault();const f=e.target;const o=Object.fromEntries(new FormData(f));o.limit=Number(o.limit);o.authorize_api_usage=f.elements.authorize_api_usage.checked;const b=$('research-button');b.disabled=true;report('Research request in progress');try{const r=await request('/api/growth/research',o);report('Research completed: '+r.results.length+' candidates require review.')}catch(err){report(err.message)}finally{b.disabled=false;f.elements.authorize_api_usage.checked=false;try{await loadResearch()}catch(err){report(err.message)}}};
 loadResearch().catch(e=>report(e.message));
 $('add').onsubmit=async e=>{e.preventDefault();try{await request('/api/growth/prospects',Object.fromEntries(new FormData(e.target)));e.target.reset();report('Prospect staged');await refresh()}catch(err){report(err.message)}}
