@@ -474,8 +474,11 @@ def opportunity_discover(data:OpportunityRequest):
 def system_status():
  return {'version':'3.0','database':'postgresql' if DATABASE_URL else 'temporary_sqlite','ai':'enabled' if os.getenv('OPENAI_API_KEY') else 'rule_based_fallback','email_sending':'disabled'}
 
-@app.get('/',response_class=HTMLResponse)
-def home():return (ROOT/'index.html').read_text()
+@app.get('/',include_in_schema=False)
+def home():return RedirectResponse('/growth',status_code=303)
+
+@app.get('/legacy',response_class=HTMLResponse)
+def legacy_home():return (ROOT/'index.html').read_text()
 
 # Secure browser sessions, request validation and response headers.
 from growth import install_growth
