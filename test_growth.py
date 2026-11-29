@@ -59,4 +59,15 @@ class GrowthTests(unittest.TestCase):
   d={"id":"d1","prospect_id":"p1","kind":"invitation","status":"cancelled"}
   self.assertEqual(outreach_priority(p,[d])["action"],"prepare_invitation")
 
+ def test_fenced_json_accepted(self):
+  d=self.candidate()
+  raw=chr(96)*3+"json\n"+json.dumps({"candidates":[d]})+"\n"+chr(96)*3
+  self.assertEqual(len(research_results(raw,[d["source_url"]],5)),1)
+ def test_empty_output_diagnostic(self):
+  with self.assertRaisesRegex(ValueError,"empty_output"):research_results("",[],5)
+ def test_invalid_output_diagnostic(self):
+  with self.assertRaisesRegex(ValueError,"invalid_json"):research_results("not json",[],5)
+ def test_empty_candidates_valid(self):
+  self.assertEqual(self.result([],["https://example.com/leadership"]),[])
+
 if __name__=="__main__":unittest.main()
