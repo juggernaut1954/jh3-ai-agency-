@@ -1,6 +1,6 @@
 """Growth Engine: private, human-controlled ARA prospect workflow."""
 import re
-import os, json
+import os, json, threading, logging
 from uuid import UUID
 from fastapi import HTTPException
 from fastapi.responses import HTMLResponse
@@ -104,8 +104,7 @@ def install_growth(app,connect,ai_text):
   return p
  def log(c,pid,event,detail):
   c.execute("INSERT INTO growth_private.events(prospect_id,event,detail) VALUES(?,?,?)",(pid,event,detail))
- @app.post("/api/growth/research")
- def discover_prospects(data:ResearchRequest):
+ def run_research(data:ResearchRequest,verification_key=None):
   if not data.authorize_api_usage:raise HTTPException(400,"Confirm API usage before running discovery")
   if data.industry not in INDUSTRIES:raise HTTPException(400,"Choose a supported industry")
   region=data.region.strip()
@@ -113,9 +112,10 @@ def install_growth(app,connect,ai_text):
   if not os.getenv("OPENAI_API_KEY"):raise HTTPException(503,"Existing OpenAI API key not configured")
   with db() as c:
    c.execute("SELECT pg_advisory_xact_lock(5383002)")
+   if verification_key and c.execute("SELECT 1 FROM growth_private.research_runs WHERE verification_key=?",(verification_key,)).fetchone():return {"status":"already_attempted"}
    n=c.execute("SELECT count(*) AS n FROM growth_private.research_runs WHERE source_method='agent_web_search' AND created_at>clock_timestamp()-interval '24 hours'").fetchone()["n"]
    if n>=6:raise HTTPException(429,"Daily discovery limit reached (6 attempts per rolling 24 hours)")
-   run=c.execute("INSERT INTO growth_private.research_runs(industry,region) VALUES(?,?) RETURNING id",(data.industry,region)).fetchone()["id"]
+   run=c.execute("INSERT INTO growth_private.research_runs(industry,region,verification_key) VALUES(?,?,?) RETURNING id",(data.industry,region,verification_key)).fetchone()["id"]
   try:
    from openai import OpenAI
    client=OpenAI(timeout=60.0,max_retries=0)
@@ -137,9 +137,23 @@ def install_growth(app,connect,ai_text):
   except Exception as exc:
    with db() as c:c.execute("UPDATE growth_private.research_runs SET status='failed',error_code=? WHERE id=?",(type(exc).__name__[:80],run))
    raise HTTPException(502,"Research failed or returned no usable source evidence; no prospects staged. Attempt counted against daily cap.")
+ @app.post("/api/growth/research")
+ def discover_prospects(data:ResearchRequest):
+  return run_research(data)
+ @app.on_event("startup")
+ def first_live_verification():
+  if os.getenv("GROWTH_VERIFY_ONCE")!="first-live-research-v1":return
+  def verify():
+   logger=logging.getLogger("uvicorn.error")
+   try:
+    r=run_research(ResearchRequest(industry="Banking",region="United States",limit=3,authorize_api_usage=True),verification_key="first-live-research-v1")
+    logger.info("Growth one-time verification: %s; candidate count %d",r.get("status"),len(r.get("results",[])))
+   except Exception as exc:
+    logger.warning("Growth one-time verification failed: %s",type(exc).__name__)
+  threading.Thread(target=verify,daemon=True,name="growth-one-time-verification").start()
  @app.get("/api/growth/research")
  def research_history():
-  with db() as c:return [dict(r) for r in c.execute("SELECT id,industry,region,created_at,status,source_method,results,error_code FROM growth_private.research_runs ORDER BY created_at DESC LIMIT 15")]
+  with db() as c:return [dict(r) for r in c.execute("SELECT id,industry,region,created_at,status,source_method,results,error_code,verification_key FROM growth_private.research_runs ORDER BY created_at DESC LIMIT 15")]
  @app.get("/growth",response_class=HTMLResponse)
  def growth_home():return PAGE
  @app.get("/api/growth/prospects")
