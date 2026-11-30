@@ -110,7 +110,7 @@ def note_for(p,kind):
  topic=INDUSTRIES[p["industry"]]
  if kind=="invitation":
   if p["industry"]=="Banking":
-   company=(p.get("company") or "your institution")[:65]
+   company=(dict(p).get("company") or "your institution")[:65]
    return f"Hi {first}, given your compliance leadership at {company}, I'd value your perspective on ARA, our platform designed to reduce manual regulatory work and improve oversight. We're preparing controlled banking evaluations."
   return f"Hi {first}, I'd welcome connecting given your role in {topic}. We're developing ARA to reduce manual regulatory workloads and improve oversight. I'd value your perspective."
  return f"Thank you for connecting, {first}. JH III Compliance is inviting selected organizations to a complimentary 30-day controlled ARA evaluation, subject to scope and qualification. I'd welcome your feedback: https://jhiii-ara-sales.onrender.com/industries/{SLUGS[p['industry']]}"
