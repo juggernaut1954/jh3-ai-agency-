@@ -16,12 +16,15 @@ LOGIN_HTML='''<!doctype html><html><head><meta name="viewport" content="width=de
 class SecurityMiddleware(BaseHTTPMiddleware):
  async def dispatch(self,request:Request,call_next):
   path=request.url.path
-  if path not in ('/login','/health'):
+  # This exact POST path authenticates its own dedicated, scoped scheduler token.
+  # All browser APIs still require the existing session and CSRF controls.
+  internal_growth = path=='/_internal/growth/replenish' and request.method=='POST'
+  if path not in ('/login','/health') and not internal_growth:
    try: signer.loads(request.cookies.get('jh3_session',''),max_age=43200)
    except (BadSignature,SignatureExpired):
     if path.startswith('/api/') or path=='/import':return JSONResponse({'detail':'Sign in required'},status_code=401)
     return RedirectResponse('/login',status_code=303)
-  if request.method not in ('GET','HEAD','OPTIONS') and path not in ('/login',):
+  if request.method not in ('GET','HEAD','OPTIONS') and path not in ('/login',) and not internal_growth:
    origin=request.headers.get('origin')
    host=request.headers.get('host','')
    if origin and origin not in ('https://'+host,'http://'+host):return JSONResponse({'detail':'Origin rejected'},status_code=403)
