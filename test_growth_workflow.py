@@ -68,6 +68,11 @@ CREATE TABLE assisted_discovery(id TEXT PRIMARY KEY,person TEXT,company TEXT,tit
   self.assertEqual(self.client.get("/growth").status_code,200)
   self.assertEqual(self.client.post("/api/growth/prospects",json=self.payload).status_code,403)
   self.assertEqual(self.client.post("/api/growth/prospects",json=self.payload,headers={**self.headers,"Origin":"https://other.example"}).status_code,403)
+ def test_scheduler_is_not_a_browser_auth_bypass(self):
+  self.assertEqual(self.client.post("/_internal/growth/replenish",headers={"X-Growth-Run-Token":"invalid"}).status_code,401)
+  self.assertEqual(self.client.get("/_internal/growth/replenish").status_code,303)
+  self.assertEqual(self.client.get("/api/growth/replenishment").status_code,401)
+  self.assertEqual(self.client.post("/api/growth/prospects",json=self.payload,headers={"X-Growth-Run-Token":"a"*64}).status_code,401)
  def test_full_invitation_workflow(self):
   self.login()
   pid=self.stage()
